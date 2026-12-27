@@ -46,9 +46,6 @@ formula can only calculate, call the functions listed below and read data from
 the template context. It cannot run code. See [SECURITY.md](./SECURITY.md) for
 the threat model and how to report a vulnerability.
 
-**Versions 0.2.1 and earlier let a crafted formula run JavaScript in the host
-process. Update.**
-
 ## Available spreadsheet-style formulas
 
 ### Arithmetic operators
@@ -69,9 +66,13 @@ process. Update.**
 - `condition ? a : b` - Conditional
 - `a.b`, `a[0]` - Nested data and array items
 
-Not supported (removed after 0.2.1 for security): assignment (`x = 1`),
-function definitions (`f(x) = ...`), `;`, `map`/`filter`/`fold`, and math
-functions without parentheses (`sqrt 16`, write `sqrt(16)`).
+### Variables and helper functions
+
+- `x = 5; x * 2` - Assign a variable, separate statements with `;`. The result is the last statement's value. Variables live for one `calc` call and never change the template data.
+- `f(x) = x * 2; f(4)` - Define a function
+- `map(f, list)`, `filter(f, list)`, `fold(f, initial, list)` - Apply a function to a list. `f` is a function you defined or the name of a built-in one: `fold(MAX, 0, map(ABS, prices))`
+- `join(separator, list)`, `indexOf(value, list)`, `length(list)` - List helpers
+- Lowercase math functions: `sqrt`, `abs`, `round`, `floor`, `ceil`, `trunc`, `sign`, `exp`, `ln`, `log10`, `pow`, `min`, `max`, `sin`, `cos`, `tan`, ... and the constants `PI` and `E`
 
 ### Formula functions
 

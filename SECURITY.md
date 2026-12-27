@@ -20,10 +20,10 @@ before you publish details.
 
 Only the latest release on npm gets security fixes.
 
-| Version   | Status                                               |
-| --------- | ---------------------------------------------------- |
-| > 0.2.1   | Supported                                            |
-| <= 0.2.1  | **Vulnerable** to code execution via formula, update |
+| Version   | Status                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| >= 0.3.0  | Supported                                                                                                                                   |
+| <= 0.2.1  | **Vulnerable**, see [GHSA-c9mw-5m5w-5rpc](https://github.com/anttiviljami/handlebars-helper-spreadsheet-calc/security/advisories/GHSA-c9mw-5m5w-5rpc) |
 
 ## Threat model
 
@@ -57,18 +57,23 @@ titles), often in a process shared by many tenants.
 - **Own interpreter.** Formulas are parsed into a data-only syntax tree and
   interpreted (`src/evaluator.ts`). Nothing is compiled to JavaScript: no
   `eval`, no `Function`, no third-party expression engine.
-- **Calls go to an allowlist.** Only the documented functions can be called,
-  and only by name. A value can never be called and a function can never be
-  returned, stored or passed as a value.
+- **Calls go to an allowlist.** The only JavaScript functions a formula can
+  run are the documented ones. A formula can name one and pass it to
+  `map`/`fold`/`filter`, but it only holds an opaque handle with no
+  properties. Function values in the template data read as missing and are
+  never called.
+- **Formula-defined functions are data.** `f(x) = x * 2` stores a piece of the
+  syntax tree that this interpreter runs. It is not a JavaScript function.
 - **Data access is own-property only.** Variables, `a.b` and `a[0]` read own
   properties of the context. Inherited properties (`constructor`, `toString`,
   ...) are not reachable; `__proto__`, `constructor` and `prototype` are
-  refused even as own keys; function values read as missing.
-- **No writes.** The language has no assignment, no function definitions and
-  no statements, so a formula cannot change the context or anything else.
-- **Bounded work.** There are no loops or recursion in the language. Formulas
-  are limited to 10,000 characters and 100 levels of nesting, so evaluation
-  time is linear in formula length.
+  refused even as own keys.
+- **Writes stay inside one call.** `x = 5` writes to a table that exists for
+  one `calc` call. Members cannot be assigned (`a.b = 1` is a syntax error),
+  so a formula cannot change the context or anything else.
+- **Bounded work.** Formulas are limited to 10,000 characters, 100 levels of
+  nesting, 100 levels of function calls and 1,000,000 evaluation steps.
+  Recursion and `map` over large lists stop at these limits with an error.
 
 ### Out of scope (the host's job)
 
@@ -87,9 +92,7 @@ titles), often in a process shared by many tenants.
 
 ### Past issues
 
-- **<= 0.2.1: code execution via formula (critical).** Formulas were evaluated
-  by `expr-eval`, which resolved the bare name `constructor` to the `Object`
-  function and allowed inherited member access, assignment and calling any
-  value. A formula could reach the `Function` constructor and run JavaScript
-  in the host process. Fixed by replacing `expr-eval` with the interpreter
-  described above. Found by Suresh at epilot.
+- **[GHSA-c9mw-5m5w-5rpc](https://github.com/anttiviljami/handlebars-helper-spreadsheet-calc/security/advisories/GHSA-c9mw-5m5w-5rpc):
+  code execution via formula (critical), 0.2.1 and earlier.** Fixed in 0.3.0
+  by replacing `expr-eval` with the interpreter described above. See the
+  advisory for details and remediation.

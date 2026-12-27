@@ -1,7 +1,12 @@
 import numbro from 'numbro';
 import lang from 'numbro/languages/de-DE';
 import { dateFunctions } from './date-functions';
-import { evaluateFormula, type FormulaFunction, factorial } from './evaluator';
+import {
+  evaluateFormula,
+  type FormulaFunction,
+  factorial,
+  gamma,
+} from './evaluator';
 
 // Configure numbro support European number formats
 numbro.registerLanguage(lang);
@@ -156,8 +161,22 @@ const MATH: Record<string, SpreadsheetFunction> = {
     ]),
   ),
   fac: factorial,
+  gamma,
   if: FX.IF,
-  length: (v: any): number => String(v).length,
+  indexOf: (target: any, list: any): number => {
+    if (!Array.isArray(list) && typeof list !== 'string') {
+      throw new Error('Second argument to indexOf is not a string or array');
+    }
+    return list.indexOf(target);
+  },
+  join: (separator: any, list: any): string => {
+    if (!Array.isArray(list)) {
+      throw new Error('Second argument to join is not an array');
+    }
+    return list.join(separator);
+  },
+  length: (v: any): number => (Array.isArray(v) ? v : String(v)).length,
+  lg: (v: number): number => Math.log10(v),
   ln: (v: number): number => Math.log(v),
   log: (v: number): number => Math.log(v),
   max: (...args: any[]): number => Math.max(...args.flat()),
@@ -173,6 +192,39 @@ const FUNCTIONS: Record<string, SpreadsheetFunction> = Object.freeze(
   Object.assign(Object.create(null), MATH, FX, dateFunctions),
 );
 
+// Math functions that can be written without parentheses: `sqrt 16`
+const PREFIX_FUNCTIONS: ReadonlySet<string> = new Set([
+  'abs',
+  'acos',
+  'acosh',
+  'asin',
+  'asinh',
+  'atan',
+  'atanh',
+  'cbrt',
+  'ceil',
+  'cos',
+  'cosh',
+  'exp',
+  'expm1',
+  'floor',
+  'length',
+  'lg',
+  'ln',
+  'log',
+  'log10',
+  'log1p',
+  'log2',
+  'round',
+  'sign',
+  'sin',
+  'sinh',
+  'sqrt',
+  'tan',
+  'tanh',
+  'trunc',
+]);
+
 function calc(
   this: any,
   expr: string,
@@ -183,6 +235,7 @@ function calc(
       // named arguments first, then the current context, then the root data
       scopes: [options?.hash, this, options?.data?.root],
       functions: FUNCTIONS,
+      prefixFunctions: PREFIX_FUNCTIONS,
       normalize: coerceToNumber,
     });
 

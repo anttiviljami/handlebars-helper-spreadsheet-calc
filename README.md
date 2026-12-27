@@ -39,6 +39,16 @@ import calc from "handlebars-helper-spreadsheet-calc";
 Handlebars.registerHelper("calc", calc);
 ```
 
+## Security
+
+Formulas are untrusted input. `calc` parses and interprets them itself: a
+formula can only calculate, call the functions listed below and read data from
+the template context. It cannot run code. See [SECURITY.md](./SECURITY.md) for
+the threat model and how to report a vulnerability.
+
+**Versions 0.2.1 and earlier let a crafted formula run JavaScript in the host
+process. Update.**
+
 ## Available spreadsheet-style formulas
 
 ### Arithmetic operators
@@ -51,6 +61,17 @@ Handlebars.registerHelper("calc", calc);
 - `%` - Modulus (remainder of division)
 - `()` - Parentheses for grouping expressions
 - `-number` - Negation (unary minus)
+
+### Comparison and logic
+
+- `==`, `!=`, `>`, `<`, `>=`, `<=` - Comparison (strict, no type conversion)
+- `and`, `or`, `not` - Logical operators
+- `condition ? a : b` - Conditional
+- `a.b`, `a[0]` - Nested data and array items
+
+Not supported (removed after 0.2.1 for security): assignment (`x = 1`),
+function definitions (`f(x) = ...`), `;`, `map`/`filter`/`fold`, and math
+functions without parentheses (`sqrt 16`, write `sqrt(16)`).
 
 ### Formula functions
 

@@ -1,7 +1,7 @@
-import { Parser } from 'expr-eval';
 import numbro from 'numbro';
 import lang from 'numbro/languages/de-DE';
 import { dateFunctions } from './date-functions';
+import { evaluateFormula, type FormulaFunction, factorial } from './evaluator';
 
 // Configure numbro support European number formats
 numbro.registerLanguage(lang);
@@ -14,7 +14,7 @@ interface HandlebarsHelperOptions {
   hash?: Record<string, any>;
 }
 
-type SpreadsheetFunction = (...args: any[]) => any;
+type SpreadsheetFunction = FormulaFunction;
 
 function coerceToNumber(value: any): any {
   // Return numbers as-is
@@ -116,64 +116,75 @@ const FX: Record<string, SpreadsheetFunction> = {
     args.reduce((sum, val) => sum + Number(val || 0), 0),
 };
 
-const parser = new Parser({
-  operators: {
-    add: true,
-    concatenate: false,
-    conditional: true,
-    logical: true,
-    comparison: true,
-    in: false,
-  },
-});
+// Lowercase math functions kept for compatibility with earlier versions
+const MATH: Record<string, SpreadsheetFunction> = {
+  ...Object.fromEntries(
+    (
+      [
+        'abs',
+        'acos',
+        'acosh',
+        'asin',
+        'asinh',
+        'atan',
+        'atan2',
+        'atanh',
+        'cbrt',
+        'ceil',
+        'cos',
+        'cosh',
+        'exp',
+        'expm1',
+        'floor',
+        'hypot',
+        'log10',
+        'log1p',
+        'log2',
+        'pow',
+        'round',
+        'sign',
+        'sin',
+        'sinh',
+        'sqrt',
+        'tan',
+        'tanh',
+        'trunc',
+      ] as const
+    ).map((name) => [
+      name,
+      (...args: any[]) => (Math[name] as SpreadsheetFunction)(...args),
+    ]),
+  ),
+  fac: factorial,
+  if: FX.IF,
+  length: (v: any): number => String(v).length,
+  ln: (v: number): number => Math.log(v),
+  log: (v: number): number => Math.log(v),
+  max: (...args: any[]): number => Math.max(...args.flat()),
+  min: (...args: any[]): number => Math.min(...args.flat()),
+  pyt: (...args: number[]): number => Math.hypot(...args),
+  random: (max?: number): number => Math.random() * (max || 1),
+  roundTo: (v: number, places?: number): number => FX.ROUND(v, places),
+};
+
+// The only functions a formula can call. No prototype, so lookups by name can
+// never reach anything inherited.
+const FUNCTIONS: Record<string, SpreadsheetFunction> = Object.freeze(
+  Object.assign(Object.create(null), MATH, FX, dateFunctions),
+);
 
 function calc(
   this: any,
   expr: string,
   options?: HandlebarsHelperOptions,
 ): string | number {
-  // Create a proxy scope that normalizes values on access (recursively)
-  const createNormalizingProxy = (obj: any): any => {
-    if (obj === null || typeof obj !== 'object') {
-      return coerceToNumber(obj);
-    }
-
-    if (Array.isArray(obj)) {
-      return new Proxy(obj, {
-        get(target, prop: string | symbol) {
-          const value = target[prop as any];
-          if (typeof prop === 'string' && !Number.isNaN(Number(prop))) {
-            return createNormalizingProxy(value);
-          }
-          return value;
-        },
-      });
-    }
-
-    return new Proxy(obj, {
-      get(target, prop: string | symbol) {
-        if (typeof prop === 'string' && prop in target) {
-          const value = target[prop];
-          return createNormalizingProxy(value);
-        }
-        return target[prop as string];
-      },
-    });
-  };
-
-  const scope = Object.assign(
-    {},
-    createNormalizingProxy(options?.data?.root || {}),
-    createNormalizingProxy(this || {}),
-    createNormalizingProxy(options?.hash || {}),
-    FX,
-    dateFunctions,
-    { undefined: undefined },
-  );
-
   try {
-    const ast = parser.parse(String(expr));
-    const result = ast.evaluate(scope);
+    const result = evaluateFormula(String(expr), {
+      // named arguments first, then the current context, then the root data
+      scopes: [options?.hash, this, options?.data?.root],
+      functions: FUNCTIONS,
+      normalize: coerceToNumber,
+    });
 
     return result == null || result === undefined ? '' : result;
   } catch (err) {
